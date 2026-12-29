@@ -11,19 +11,15 @@ function loginWasRefused() {
 
 const CSRF_COOKIE = 'XSRF-TOKEN='
 
-// Read for each call, since the backend can change it. Without the cookie it is
-// empty, and the backend refuses the call.
+// Read for each call, since the backend can change it. With two cookies, the
+// backend reads the first. With none this is empty, and the backend refuses the call.
 function csrfToken() {
   return document.cookie
     .split('; ')
     .filter((cookie) => cookie.startsWith(CSRF_COOKIE))
+    .slice(0, 1)
     .map((cookie) => cookie.slice(CSRF_COOKIE.length))
     .join()
-}
-
-// No answer at all counts as a failed response, so callers check only the response.
-function call(path: string, init?: RequestInit) {
-  return fetch(path, init).catch(() => Response.error())
 }
 
 export function App() {
@@ -31,12 +27,17 @@ export function App() {
   const [failed, setFailed] = useState(false)
   const asked = useRef(false)
 
+  // Any answer but the expected ones, or none, such as with no network.
+  function fail() {
+    setFailed(true)
+  }
+
   async function load() {
     const refused = loginWasRefused()
     // So a reload or a later logout doesn't show the refusal again.
     window.history.replaceState(null, document.title, window.location.pathname)
 
-    const response = await call('/api/me')
+    const response = await fetch('/api/me')
     if (response.status === 401) {
       setView({
         is: 'loggedOut',
@@ -46,7 +47,7 @@ export function App() {
       const account = (await response.json()) as Account
       setView({ is: 'loggedIn', account })
     } else {
-      setFailed(true)
+      fail()
     }
   }
 
@@ -54,12 +55,12 @@ export function App() {
   useEffect(() => {
     if (asked.current) return
     asked.current = true
-    void load()
+    load().catch(fail)
   })
 
   async function logOut() {
     setFailed(false)
-    const response = await call('/api/logout', {
+    const response = await fetch('/api/logout', {
       method: 'POST',
       headers: { 'X-XSRF-TOKEN': csrfToken() },
     })
@@ -71,7 +72,7 @@ export function App() {
     } else if (response.ok) {
       setView({ is: 'loggedOut' })
     } else {
-      setFailed(true)
+      fail()
     }
   }
 
@@ -107,7 +108,7 @@ export function App() {
           <button
             type="button"
             className="rounded-lg border border-slate-400 px-4 py-3 text-lg font-semibold hover:bg-slate-100"
-            onClick={() => void logOut()}
+            onClick={() => void logOut().catch(fail)}
           >
             Logg ut
           </button>

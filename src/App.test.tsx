@@ -90,6 +90,29 @@ test('R7 logging out sends the CSRF token and goes back to the login link', asyn
   expect(screen.queryByText(/Logget inn som/)).not.toBeInTheDocument()
 })
 
+// Another app on the host's shared domain can plant one. The browser lists the
+// cookies in the same order to the page and to the backend, which reads the first.
+test('R7 with two CSRF cookies, logging out sends the first', async () => {
+  window.history.replaceState(null, '', '/stevne')
+  document.cookie = 'XSRF-TOKEN=second; path=/'
+  document.cookie = 'XSRF-TOKEN=first; path=/stevne'
+  loggedIn()
+  const tokens: (string | null)[] = []
+  server.use(
+    http.post('/api/logout', ({ request }) => {
+      tokens.push(request.headers.get('X-XSRF-TOKEN'))
+      return new HttpResponse(null, { status: 204 })
+    }),
+  )
+  render(<App />)
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Logg ut' }))
+  await screen.findByRole('link', { name: 'Logg inn med Google' })
+
+  expect(document.cookie).toMatch(/=first; .*=second/)
+  expect(tokens).toEqual(['first'])
+})
+
 test('R7 a login that has ended goes back to the login link and says so', async () => {
   loggedIn()
   server.use(
@@ -125,8 +148,12 @@ test.each([
 })
 
 test.each([
-  ['the backend fails', () => new HttpResponse(null, { status: 500 })],
+  [
+    'the backend fails',
+    () => HttpResponse.json({ status: 500 }, { status: 500 }),
+  ],
   ['there is no network', () => HttpResponse.error()],
+  ['the answer is not from the backend', () => HttpResponse.html('<p>Hei</p>')],
 ])('R7 the page says so, with no login link, when %s', async (_, answer) => {
   server.use(http.get('/api/me', answer))
 
