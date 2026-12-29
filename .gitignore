@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+reports/
+.stryker-tmp/
+*.tsbuildinfo
+*.local
+.env
+.env.*
+.idea/
+.vscode/
+.DS_Store
+
+### Claude Code ###
+.claude/settings.local.json
