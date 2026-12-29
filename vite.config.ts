@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
@@ -6,7 +7,7 @@ import { defineConfig } from 'vitest/config'
 const backend = { target: 'http://localhost:8080', xfwd: true }
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   server: {
     // The backend sends logins back to this port, so don't fall back to another.
     port: 5173,

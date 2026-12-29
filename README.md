@@ -29,6 +29,6 @@ npm run check
 
 The dev server forwards `/api`, `/oauth2` and `/login/oauth2` to the backend, so the browser sees one origin. The port is fixed, as the backend sends logins back to it.
 
-To log in, open `http://localhost:5173/oauth2/authorization/google`. The backend's README says what to type on the mock Google's form.
+To log in, open `http://localhost:5173` and press "Logg inn med Google". The backend's README says what to type on the mock Google's form.
 
 `CLAUDE.md` describes how work is done in this repo, test first and one pull request at a time.
