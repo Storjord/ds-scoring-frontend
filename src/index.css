@@ -1,0 +1,16 @@
+@import 'tailwindcss';
+
+/* Tailwind's own colours use oklch(), which Chrome before 111 can't show. */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-slate-100: #f1f5f9;
+  --color-slate-400: #94a3b8;
+  --color-slate-900: #0f172a;
+  --color-blue-700: #1d4ed8;
+  --color-blue-800: #1e40af;
+  --color-red-100: #fee2e2;
+  --color-red-900: #7f1d1d;
+  --color-amber-100: #fef3c7;
+  --color-amber-900: #78350f;
+}
