@@ -10,6 +10,6 @@ test('the page renders', async () => {
   await import('./main')
 
   expect(
-    await screen.findByRole('heading', { name: 'Poengføring' }),
+    await screen.findByRole('heading', { name: 'Stevneadministrasjon' }),
   ).toBeVisible()
 })

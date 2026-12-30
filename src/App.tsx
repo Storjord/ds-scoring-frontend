@@ -78,7 +78,7 @@ export function App() {
 
   return (
     <main className="mx-auto flex max-w-md flex-col gap-4 p-6 text-slate-900">
-      <h1 className="text-3xl font-bold">Poengføring</h1>
+      <h1 className="text-3xl font-bold">Stevneadministrasjon</h1>
       {failed && (
         <p role="alert" className="rounded-lg bg-red-100 p-3 text-red-900">
           Noe gikk galt. Prøv igjen.
