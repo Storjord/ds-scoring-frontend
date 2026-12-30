@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { post } from './backend'
+import { CompetitionForm } from './CompetitionForm'
 
 type Account = { name: string }
 
@@ -7,19 +9,6 @@ type View =
 
 function loginWasRefused() {
   return new URLSearchParams(window.location.search).get('login') === 'refused'
-}
-
-const CSRF_COOKIE = 'XSRF-TOKEN='
-
-// Read for each call, since the backend can change it. With two cookies, the
-// backend reads the first. With none this is empty, and the backend refuses the call.
-function csrfToken() {
-  return document.cookie
-    .split('; ')
-    .filter((cookie) => cookie.startsWith(CSRF_COOKIE))
-    .slice(0, 1)
-    .map((cookie) => cookie.slice(CSRF_COOKIE.length))
-    .join()
 }
 
 export function App() {
@@ -58,17 +47,19 @@ export function App() {
     load().catch(fail)
   })
 
+  function loginEnded() {
+    setFailed(false)
+    setView({
+      is: 'loggedOut',
+      message: 'Du er logget ut. Logg inn på nytt.',
+    })
+  }
+
   async function logOut() {
     setFailed(false)
-    const response = await fetch('/api/logout', {
-      method: 'POST',
-      headers: { 'X-XSRF-TOKEN': csrfToken() },
-    })
+    const response = await post('/api/logout')
     if (response.status === 401) {
-      setView({
-        is: 'loggedOut',
-        message: 'Du er logget ut. Logg inn på nytt.',
-      })
+      loginEnded()
     } else if (response.ok) {
       setView({ is: 'loggedOut' })
     } else {
@@ -105,6 +96,7 @@ export function App() {
       {view?.is === 'loggedIn' && (
         <>
           <p>Logget inn som {view.account.name}</p>
+          <CompetitionForm onLoginEnded={loginEnded} />
           <button
             type="button"
             className="rounded-lg border border-slate-400 px-4 py-3 text-lg font-semibold hover:bg-slate-100"

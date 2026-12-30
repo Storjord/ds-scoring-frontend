@@ -202,3 +202,219 @@ test('R7 the page asks who is logged in only once', async () => {
 
   expect(asked).toBe(1)
 })
+
+async function fillInAndCreate(name = 'Vinterstevnet', date = '2027-01-16') {
+  await userEvent.type(await screen.findByLabelText('Navn'), name)
+  await userEvent.type(screen.getByLabelText('Dato'), date)
+  await userEvent.click(screen.getByRole('button', { name: 'Opprett stevne' }))
+}
+
+test('R30 an account creates a competition and sees it with its organizer', async () => {
+  loggedIn()
+  document.cookie = 'XSRF-TOKEN=token-1'
+  const received: unknown[] = []
+  server.use(
+    http.post('/api/competitions', async ({ request }) => {
+      received.push({
+        token: request.headers.get('X-XSRF-TOKEN'),
+        type: request.headers.get('Content-Type'),
+        body: await request.json(),
+      })
+      return HttpResponse.json(
+        {
+          id: '5f0c4a52-6a3e-4a0e-9d53-0d8f6f1c2b11',
+          name: 'Vinterstevnet',
+          date: '2027-01-16',
+          organizer: 'Ada Arrangør',
+        },
+        { status: 201 },
+      )
+    }),
+  )
+  render(<App />)
+
+  await fillInAndCreate()
+
+  expect(await screen.findByText('Stevnet er opprettet')).toBeVisible()
+  expect(screen.getByText('Vinterstevnet')).toBeVisible()
+  expect(screen.getByText('16. januar 2027')).toBeVisible()
+  expect(screen.getByText('Arrangør: Ada Arrangør')).toBeVisible()
+  expect(received).toEqual([
+    {
+      token: 'token-1',
+      type: 'application/json',
+      body: { name: 'Vinterstevnet', date: '2027-01-16' },
+    },
+  ])
+})
+
+function creates(answer: () => Response | Promise<Response>) {
+  server.use(http.post('/api/competitions', answer))
+}
+
+function created(name = 'Vinterstevnet') {
+  return HttpResponse.json(
+    { name, date: '2027-01-16', organizer: 'Ada Arrangør' },
+    { status: 201 },
+  )
+}
+
+test('R30 the form is emptied after a competition is created', async () => {
+  loggedIn()
+  creates(() => created())
+  render(<App />)
+
+  await fillInAndCreate()
+
+  await screen.findByText('Stevnet er opprettet')
+  expect(screen.getByLabelText('Navn')).toHaveValue('')
+  expect(screen.getByLabelText('Dato')).toHaveValue('')
+})
+
+const REFUSED =
+  'Navnet eller datoen ble ikke godtatt. Navnet må være på én linje og ha høyst 100 tegn.'
+
+test('R30 a refused name or date says so, and the form stays filled in', async () => {
+  loggedIn()
+  creates(() => HttpResponse.json({ status: 400 }, { status: 400 }))
+  render(<App />)
+
+  await fillInAndCreate()
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(REFUSED)
+  expect(screen.getByLabelText('Navn')).toHaveValue('Vinterstevnet')
+  expect(screen.getByLabelText('Dato')).toHaveValue('2027-01-16')
+  expect(screen.queryByText('Stevnet er opprettet')).not.toBeInTheDocument()
+})
+
+test.each([
+  [
+    'the backend fails',
+    () => HttpResponse.json({ status: 500 }, { status: 500 }),
+  ],
+  ['there is no network', () => HttpResponse.error()],
+  ['the answer is not from the backend', () => HttpResponse.html('<p>Hei</p>')],
+])(
+  'R30 the competition may still have been created when %s, and the form stays filled in',
+  async (_, answer) => {
+    loggedIn()
+    creates(answer)
+    render(<App />)
+
+    await fillInAndCreate()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Noe gikk galt. Stevnet kan likevel ha blitt opprettet.',
+    )
+    expect(screen.getByLabelText('Navn')).toHaveValue('Vinterstevnet')
+    expect(screen.getByLabelText('Dato')).toHaveValue('2027-01-16')
+    expect(screen.queryByText('Stevnet er opprettet')).not.toBeInTheDocument()
+  },
+)
+
+test('R7 creating a competition after the login has ended goes back to the login link and says so', async () => {
+  loggedIn()
+  creates(() => new HttpResponse(null, { status: 401 }))
+  render(<App />)
+
+  await fillInAndCreate()
+
+  expect(
+    await screen.findByText('Du er logget ut. Logg inn på nytt.'),
+  ).toBeVisible()
+  expect(
+    screen.getByRole('link', { name: 'Logg inn med Google' }),
+  ).toBeVisible()
+  expect(screen.queryByLabelText('Navn')).not.toBeInTheDocument()
+})
+
+test('R30 the form is disabled while waiting for the answer', async () => {
+  loggedIn()
+  let answer = () => {}
+  const waiting = new Promise<void>((resolve) => (answer = resolve))
+  creates(async () => {
+    await waiting
+    return created()
+  })
+  render(<App />)
+
+  await fillInAndCreate()
+
+  const button = screen.getByRole('button', { name: 'Opprett stevne' })
+  expect(button).toBeDisabled()
+  expect(screen.getByLabelText('Navn')).toBeDisabled()
+  expect(screen.getByLabelText('Dato')).toBeDisabled()
+  answer()
+  await screen.findByText('Stevnet er opprettet')
+  expect(button).toBeEnabled()
+})
+
+test('R30 creating works after a refusal, and the refusal is gone', async () => {
+  loggedIn()
+  creates(() => created())
+  server.use(
+    http.post(
+      '/api/competitions',
+      () => HttpResponse.json({ status: 400 }, { status: 400 }),
+      { once: true },
+    ),
+  )
+  render(<App />)
+  await fillInAndCreate()
+  await screen.findByText(REFUSED)
+
+  await userEvent.click(screen.getByRole('button', { name: 'Opprett stevne' }))
+
+  await screen.findByText('Stevnet er opprettet')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+// jsdom never loads a page, so this checks that the browser is told not to.
+test("R30 creating a competition doesn't reload the page", async () => {
+  loggedIn()
+  creates(() => created())
+  const stopped: boolean[] = []
+  window.addEventListener(
+    'submit',
+    (event) => stopped.push(event.defaultPrevented),
+    { once: true },
+  )
+  render(<App />)
+
+  await fillInAndCreate()
+
+  await screen.findByText('Stevnet er opprettet')
+  expect(stopped).toEqual([true])
+})
+
+test('R30 a refusal is not shown next to the competition created before it', async () => {
+  loggedIn()
+  creates(() => HttpResponse.json({ status: 400 }, { status: 400 }))
+  server.use(http.post('/api/competitions', () => created(), { once: true }))
+  render(<App />)
+  await fillInAndCreate()
+  await screen.findByText('Stevnet er opprettet')
+
+  await fillInAndCreate('Hostcupen')
+
+  expect(await screen.findByText(REFUSED)).toBeVisible()
+  expect(screen.queryByText('Stevnet er opprettet')).not.toBeInTheDocument()
+})
+
+test('R7 an ended login is the only message, also after a failed logout', async () => {
+  loggedIn()
+  creates(() => new HttpResponse(null, { status: 401 }))
+  server.use(
+    http.post('/api/logout', () => new HttpResponse(null, { status: 500 })),
+  )
+  render(<App />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Logg ut' }))
+  await screen.findByText('Noe gikk galt. Prøv igjen.')
+
+  await fillInAndCreate()
+
+  await screen.findByText('Du er logget ut. Logg inn på nytt.')
+  expect(
+    screen.queryByText('Noe gikk galt. Prøv igjen.'),
+  ).not.toBeInTheDocument()
+})
